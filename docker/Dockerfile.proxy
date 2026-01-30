@@ -1,0 +1,38 @@
+# Proxy Sidecar Image
+# Inverted Agent - Network egress filtering proxy
+#
+# Purpose: Route and filter all agent container egress traffic
+# Whitelist: Only allow connections to approved IP ranges (GitHub, S3, SMTP)
+# Logging: JSON-structured logs for all egress requests
+
+FROM python:3.11-slim
+
+# Install minimal dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN groupadd -g 1000 proxy && useradd -u 1000 -g proxy -m proxy
+
+# Create directories
+RUN mkdir -p /app /config && chown -R proxy:proxy /app /config
+
+# Copy proxy server and configuration
+COPY --chown=proxy:proxy proxy-server.py /app/proxy-server.py
+COPY --chown=proxy:proxy proxy-config/allowed-ips.conf /config/allowed-ips.conf
+
+RUN chmod +x /app/proxy-server.py
+
+WORKDIR /app
+
+USER proxy
+
+# Expose proxy port (internal network only)
+EXPOSE 3128
+
+# Health check for proxy
+HEALTHCHECK --interval=30s --timeout=10s --retries=3 --start-period=30s \
+    CMD python3 -c "import urllib.request; urllib.request.urlopen('http://localhost:3128/health', timeout=5)" || exit 1
+
+CMD ["python3", "/app/proxy-server.py"]
