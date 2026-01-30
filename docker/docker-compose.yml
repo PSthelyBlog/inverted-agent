@@ -1,0 +1,130 @@
+# Inverted Agent - Docker Compose Configuration
+# ==============================================
+#
+# Orchestrates the isolated compute environment:
+# - agent: Main agent container with workspace volume
+# - proxy: Sidecar container filtering all egress traffic
+#
+# Network: agent-net (isolated bridge network)
+# Volume: agent-workspace (persistent data)
+#
+# Requirements: Docker Engine 24+, Docker Compose 2.20+
+
+services:
+  # Proxy Sidecar Container
+  # -----------------------
+  # Filters all agent egress traffic through IP whitelist.
+  # Must start before agent container (dependency).
+  proxy:
+    build:
+      context: .
+      dockerfile: Dockerfile.proxy
+    container_name: inverted-agent-proxy
+    restart: unless-stopped
+    networks:
+      - agent-net
+    expose:
+      - "3128"
+    volumes:
+      - ./proxy-config:/config:ro
+    environment:
+      - PROXY_PORT=3128
+      - PROXY_CONFIG=/config/allowed-ips.conf
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:3128/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+    # Security: No privileged mode, no host network, no docker socket
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:mode=1777,size=64M
+
+  # Agent Container
+  # ---------------
+  # Main agent runtime with persistent workspace.
+  # All network traffic routes through proxy container.
+  agent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: inverted-agent
+    restart: unless-stopped
+    depends_on:
+      proxy:
+        condition: service_healthy
+    networks:
+      - agent-net
+    ports:
+      - "${HEALTH_CHECK_PORT:-8080}:8080"
+    volumes:
+      - agent-workspace:/workspace
+    environment:
+      # Proxy configuration
+      - PROXY_HOST=proxy
+      - PROXY_PORT=3128
+      - HTTP_PROXY=http://proxy:3128
+      - HTTPS_PROXY=http://proxy:3128
+      - http_proxy=http://proxy:3128
+      - https_proxy=http://proxy:3128
+      - NO_PROXY=localhost,127.0.0.1
+      # Agent identity (from .env)
+      - AGENT_GITHUB_TOKEN=${AGENT_GITHUB_TOKEN}
+      - AGENT_EMAIL_ADDRESS=${AGENT_EMAIL_ADDRESS}
+      - AGENT_EMAIL_SMTP_HOST=${AGENT_EMAIL_SMTP_HOST}
+      - AGENT_EMAIL_SMTP_PORT=${AGENT_EMAIL_SMTP_PORT}
+      - AGENT_EMAIL_PASSWORD=${AGENT_EMAIL_PASSWORD}
+      - AGENT_S3_BUCKET=${AGENT_S3_BUCKET}
+      - AGENT_S3_ACCESS_KEY=${AGENT_S3_ACCESS_KEY}
+      - AGENT_S3_SECRET_KEY=${AGENT_S3_SECRET_KEY}
+      - AGENT_S3_REGION=${AGENT_S3_REGION:-us-east-1}
+      # Health check
+      - HEALTH_CHECK_PORT=8080
+      - WORKSPACE_PATH=/workspace
+      # Logging
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "7"
+    # Security: No privileged mode, no host network, no docker socket
+    security_opt:
+      - no-new-privileges:true
+
+# Networks
+# --------
+# Isolated bridge network for agent and proxy communication.
+# No connection to host network or other Docker networks.
+networks:
+  agent-net:
+    driver: bridge
+    internal: false  # Allow outbound (filtered through proxy)
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+
+# Volumes
+# -------
+# Persistent workspace volume for agent data.
+# Survives container restarts and recreation.
+volumes:
+  agent-workspace:
+    driver: local
+    name: inverted-agent-workspace

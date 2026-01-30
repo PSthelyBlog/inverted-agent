@@ -1,0 +1,66 @@
+# Inverted Agent - Docker Build Ignore
+# =====================================
+#
+# Files to exclude from Docker build context.
+# Prevents leaking sensitive files into images.
+
+# Environment files with credentials
+.env
+.env.*
+!.env.template
+
+# Git repository
+.git
+.gitignore
+
+# IDE and editor files
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Python artifacts
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info
+.eggs
+dist
+build
+
+# Test and coverage
+.pytest_cache
+.coverage
+htmlcov
+.tox
+
+# Documentation
+*.md
+!README.md
+docs
+
+# Logs
+*.log
+logs
+
+# Temporary files
+tmp
+temp
+*.tmp
+*.temp
+
+# Secrets and credentials (belt and suspenders)
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+credentials*
+secrets*
