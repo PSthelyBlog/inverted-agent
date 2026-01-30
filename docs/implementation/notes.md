@@ -99,6 +99,16 @@ WHEN proxy fails to start:
     - Port 3128 conflict with existing proxy
     - Missing proxy-config volume mount
 
+### Base Image Group Conflicts
+
+WARNING: python:3.11-slim base image already has a 'proxy' group (GID 13)
+
+WHEN building Docker images with custom user/group names:
+  THEN use `groupadd -f` flag to handle pre-existing groups gracefully
+  THEN add `2>/dev/null || true` to useradd for idempotent builds
+
+RATIONALE: Minimal base images often include system groups like 'proxy' for apt proxy configuration. The `-f` flag allows groupadd to succeed even if the group exists.
+
 ### iptables Rules Not Persistent
 
 WARNING: iptables DOCKER-USER rules reset on VPS reboot

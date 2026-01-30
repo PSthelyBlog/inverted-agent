@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Create non-root user
-RUN groupadd -g 1000 proxy && useradd -u 1000 -g proxy -m proxy
+RUN groupadd -f -g 1000 proxy && useradd -u 1000 -g proxy -m proxy 2>/dev/null || true
 
 # Create directories
 RUN mkdir -p /app /config && chown -R proxy:proxy /app /config
